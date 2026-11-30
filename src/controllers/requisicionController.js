@@ -206,7 +206,7 @@ const getRealProyectosRequisicion = async (req, res) => {
     // 1️⃣ Consolidado de materias y productos
     // -------------------------------
     plainReqs.forEach(req => {
-      req.itemRequisicions.forEach(item => {
+      (req.itemRequisicions || []).forEach(item => {
         if (item.materium) {
           const matId = `mat-${item.materium.id}`;
           if (!consolidado[matId]) {
@@ -216,7 +216,7 @@ const getRealProyectosRequisicion = async (req, res) => {
               nombre: item.materium.description,
               medida: item.materium.medida,
               unidad: item.materium.unidad,
-              linea: item.materium.linea.id,
+              linea: item.materium.linea?.id ?? item.materium.lineaId ?? null,
               precios: item.materium.prices,
               medida: item.medida,
               entregado: 0,

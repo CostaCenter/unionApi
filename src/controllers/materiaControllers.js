@@ -474,6 +474,10 @@ const getAllMateria = async(req, res) => {
                     state: 'active'
                 },
                 required:false
+            }, {
+                model: linea,
+                attributes: ['id', 'name'],
+                required: false,
             }],
             order:[['description', 'ASC']]
         })

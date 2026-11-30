@@ -1,5 +1,5 @@
 const express = require('express');
-const { proveedor, materia, producto, price, productPrice } = require('../db/db');
+const { proveedor, materia, producto, price, productPrice, linea, categoria } = require('../db/db');
 const { Op } = require('sequelize');
 // CONTROLADORES DEL CLIENTE
 
@@ -18,8 +18,8 @@ const getProvider = async(req, res) => {
                         state: 'active'
                 },
                 include:[{
-                    model: materia, 
-                    
+                    model: materia,
+                    include: [{ model: linea }, { model: categoria }],
                 }],
                 required: false
 
@@ -30,6 +30,7 @@ const getProvider = async(req, res) => {
                 },
                 include:[{
                     model: producto,
+                    include: [{ model: linea }, { model: categoria }],
                 }],
                 required: false
             }]
@@ -39,6 +40,7 @@ const getProvider = async(req, res) => {
         });
         // Validamos respuesta
         if(!searchProvider) return res.status(404).json({msg: 'No hay resultados'});
+
         // Caso contrario
         res.status(200).json(searchProvider)
     }catch(err){

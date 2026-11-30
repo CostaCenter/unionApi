@@ -358,7 +358,7 @@ categoria.hasMany(materia, {
     onDelete: 'CASCADE',    // Opcional: elimina los posts si se elimina el usuario
   });  
 
-materia.belongsTo(categoria); 
+materia.belongsTo(categoria, { foreignKey: 'categoriumId' }); 
 
 // PRODUCTOS
 // Relación uno a muchos
@@ -368,12 +368,12 @@ linea.hasMany(producto, {
 });
 producto.belongsTo(linea);
  
-// Relación uno a muchos
+// Relación uno a muchos (columna en BD: categoriumId, no categoriaId)
 categoria.hasMany(producto, {
-foreignKey: 'categoriumId',
-  onDelete: 'CASCADE',    // Opcional: elimina los posts si se elimina el usuario
-});  
-producto.belongsTo(categoria); 
+  foreignKey: 'categoriumId',
+  onDelete: 'CASCADE',
+});
+producto.belongsTo(categoria, { foreignKey: 'categoriumId' }); 
 
 
 
