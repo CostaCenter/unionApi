@@ -1501,7 +1501,7 @@ const changeToComprasToComprado = async (req, res) => {
           actionUrl: `/compras/?orden=${comprasCotizacionId}`,
           targetId: comprasCotizacionId,
           groupKey: `orden_compra_aprobada_${comprasCotizacionId}`
-        }, [1, 2, 3], req);
+        }, [1, 2], req);
       } catch (notificationError) {
         console.error('Error enviando notificaciones de orden aprobada:', notificationError);
       }
@@ -2512,8 +2512,26 @@ const getAllCotizacionsCompras = async (req, res) => {
     try{
         // Recibimos datos por body
         const { proyectos } = req.body;
-        if(!proyectos || !proyectos.length) return res.status(400).json({msg: 'Los parámetros no son validos.'});
-        // Caso contrario, avanzamos...
+
+        // Sin proyectos: órdenes independientes (no vinculadas a pedido/requisición)
+        if (!proyectos || !proyectos.length) {
+            const searchIndependientes = await comprasCotizacion.findAll({
+                include: [{
+                    model: requisicion,
+                    as: 'requisiciones',
+                    through: { attributes: [] },
+                    required: false,
+                }, {
+                    model: proveedor,
+                }],
+                order: [['createdAt', 'DESC']],
+            });
+            const sinPedido = (searchIndependientes || []).filter(
+                (oc) => !Array.isArray(oc.requisiciones) || oc.requisiciones.length === 0
+            );
+            return res.status(200).json(sinPedido);
+        }
+
         const searchAllCotizacions = await comprasCotizacion.findAll({
             include:[{
                 model: requisicion,
