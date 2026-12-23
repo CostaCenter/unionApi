@@ -9,7 +9,8 @@ const {
     finishRequerimientoProducto, getAllRequerimientos,
     getRequerimiento, readRequerimiento, clonarKitCotizacion, getKitsFiltradosProduccion, 
     updateItemKitCalibre, getAllKitV2, searchKitsSimulacionForCoti, 
-    needNewKitFromCotizacion, copyKitRecipe, searchKitsForCopyRecipe
+    needNewKitFromCotizacion, copyKitRecipe, searchKitsForCopyRecipe,
+    cancelRequired,
 } = require('../controllers/kitController');
 const multer = require('multer');
 
@@ -69,6 +70,7 @@ router.route('/requerimiento/put/give/producto').put(giveProductoToRequerimiento
 router.route('/requerimiento/put/finish/producto').put(finishRequerimientoProducto);
 router.route('/requerimientos/post/add/message')
     .post(upload.array('images'), addMessageToRequerimiento);
+router.route('/requerimiento/delete/:reqId/:userId').delete(cancelRequired);
 
 // ==================== POST - Necesitan un kit o producto desde la cotización ====================
 router.route('/requerimientos/post/add/kit/cotizacion').post(needNewKitFromCotizacion);

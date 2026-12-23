@@ -606,6 +606,62 @@ const giveItemToProjects = async (id) => {
     }
 }
 
+/** Ítems que aún requieren ingreso físico en almacén (excluye servicios libres). */
+const itemPendienteRecepcionFisica = (item) => {
+    if (item?.tipo === 'servicio_libre') return false;
+    const e = String(item?.estado || '').toLowerCase();
+    return e === 'aprobado' || e === 'enproceso' || e === 'pendiente';
+};
+
+/**
+ * Valida que la OC esté aprobada para recibir material en almacén.
+ */
+const assertOrdenCompraAptaParaIngresoAlmacen = async (comprasCotizacionId, transaction = null) => {
+    if (!comprasCotizacionId) {
+        throw new Error('Falta el identificador de la orden de compra.');
+    }
+    const options = transaction ? { transaction } : {};
+    const orden = await comprasCotizacion.findByPk(comprasCotizacionId, options);
+    if (!orden) throw new Error('Orden de compra no encontrada.');
+    if (orden.estadoPago === 'remove') {
+        throw new Error('La orden de compra fue eliminada.');
+    }
+    if (orden.estadoPago === 'entregado') {
+        throw new Error('La orden de compra ya fue recibida por completo en almacén.');
+    }
+    if (orden.estadoPago !== 'comprado') {
+        const actual = orden.estadoPago || 'preorden';
+        throw new Error(
+            `La orden debe estar aprobada (comprado) antes de ingresar al almacén. Estado actual: ${actual}.`
+        );
+    }
+    return orden;
+};
+
+/**
+ * Cierra la OC a entregado cuando no quedan ítems físicos pendientes de recepción.
+ */
+const tryCerrarOrdenCompraSiRecepcionCompleta = async (comprasCotizacionId, transaction = null) => {
+    if (!comprasCotizacionId) return { closed: false };
+    const findOpts = transaction ? { transaction } : {};
+    const orden = await comprasCotizacion.findByPk(comprasCotizacionId, findOpts);
+    if (!orden || orden.estadoPago !== 'comprado') return { closed: false };
+
+    const items = await comprasCotizacionItem.findAll({
+        where: { comprasCotizacionId },
+        ...findOpts,
+    });
+    const pendientes = items.filter(itemPendienteRecepcionFisica);
+    if (pendientes.length > 0) return { closed: false, pendientes: pendientes.length };
+
+    const updateOpts = {
+        where: { id: comprasCotizacionId },
+        ...(transaction ? { transaction } : {}),
+    };
+    await comprasCotizacion.update({ estadoPago: 'entregado' }, updateOpts);
+    return { closed: true };
+};
+
 // Exportación
 module.exports = {
     getRequisicionDetallada, // Obtener requisición detallada
@@ -620,4 +676,7 @@ module.exports = {
     addMateriaRequisicion, // Agregar materia a requisición
     addProductoRequisicion, // Agregar producto a requisición
     getNecesidadProjecto, // Obtener necesidad de proyecto
+    assertOrdenCompraAptaParaIngresoAlmacen,
+    tryCerrarOrdenCompraSiRecepcionCompleta,
+    itemPendienteRecepcionFisica,
 }

@@ -2238,26 +2238,76 @@ const needNewKitFromCotizacion = async (req, res) => {
     }
 }
 
-// Cancelar requerimiento
-const cancelRequired = async (req, res) => {
-    try{
-        // Recibimos datos por params
-        const { reqId } = req.params;
-        // Validamos
-        if(!reqId) return res.status(400).json({msg: 'Parámetro no es valido'});
-        // Caso contrario, avanzamos
-        const removeThat = await requiredKit.destroy({
-            where: {
-                id: reqId
-            }
-        });
+const purgeAdjuntosForRequerimiento = async (reqId, transaction) => {
+    const mensajes = await adjuntRequired.findAll({
+        where: { requiredKitId: reqId },
+        attributes: ['id'],
+        transaction,
+    });
+    const mensajeIds = mensajes.map((m) => m.id);
+    if (!mensajeIds.length) return;
 
-        res.status(200).json({msg: 'Removido con exito'})
-    }catch(err){
-        console.log(err);
-        res.status(500).json({msg: 'Requerimiento no es valido'});
+    await adjunt.destroy({
+        where: { adjuntRequiredId: mensajeIds },
+        transaction,
+    });
+    await adjuntRequired.destroy({
+        where: { id: mensajeIds },
+        transaction,
+    });
+};
+
+const deleteRequerimientoCascade = async (reqId, transaction) => {
+    const hijos = await requiredKit.findAll({
+        where: { parentRequerimientoId: reqId },
+        attributes: ['id'],
+        transaction,
+    });
+
+    for (const hijo of hijos) {
+        await deleteRequerimientoCascade(hijo.id, transaction);
     }
-}
+
+    await purgeAdjuntosForRequerimiento(reqId, transaction);
+    await requiredKit.destroy({ where: { id: reqId }, transaction });
+};
+
+// Eliminar requerimiento (solo el usuario que lo creó)
+const cancelRequired = async (req, res) => {
+    const transaction = await db.transaction();
+    try {
+        const { reqId, userId } = req.params;
+        if (!reqId || !userId) {
+            await transaction.rollback();
+            return res.status(400).json({ msg: 'Parámetros no son válidos' });
+        }
+
+        const registro = await requiredKit.findByPk(reqId, { transaction });
+        if (!registro) {
+            await transaction.rollback();
+            return res.status(404).json({ msg: 'No se encontró el requerimiento' });
+        }
+
+        if (Number(registro.userId) !== Number(userId)) {
+            await transaction.rollback();
+            return res.status(403).json({ msg: 'Solo quien creó la solicitud puede eliminarla' });
+        }
+
+        await deleteRequerimientoCascade(reqId, transaction);
+        await transaction.commit();
+
+        try {
+            const io = req.app.get('io');
+            io?.to(`req:${reqId}`).emit('requerimiento:update', { deleted: true, id: Number(reqId) });
+        } catch (_) { /* socket opcional */ }
+
+        res.status(200).json({ msg: 'Requerimiento eliminado con éxito' });
+    } catch (err) {
+        await transaction.rollback();
+        console.log(err);
+        res.status(500).json({ msg: 'No hemos logrado eliminar este requerimiento' });
+    }
+};
 
 // Copiar receta de un KIT a otro
 const copyKitRecipe = async (req, res) => {

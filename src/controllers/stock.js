@@ -2,6 +2,10 @@ const { stock, comprasCotizacionItem, producto, materia, kit, db } = require('..
 const sequelize = db; // ✅ Sequelize instance para transacciones
 
 const { getStockByBodega, createOrUpdateStockIngreso, createOrUpdateStockSalida, getStockItemDetails, transferirItemConCompromisos } = require('./services/stockServices');
+const {
+  assertOrdenCompraAptaParaIngresoAlmacen,
+  tryCerrarOrdenCompraSiRecepcionCompleta,
+} = require('./services/requsicionService');
 
 /**
  * Controller: GET /stock/bodega/:ubicacionId
@@ -47,7 +51,18 @@ async function createStockIngresoController(req, res) {
       comprasCotizacionItemId
     } = body;
 
-    const comprasCotizacionId = body.comprasCotizacionId || body.compras_id || null;
+    let comprasCotizacionId = body.comprasCotizacionId || body.compras_id || null;
+
+    if (!comprasCotizacionId && comprasCotizacionItemId) {
+      const linea = await comprasCotizacionItem.findByPk(comprasCotizacionItemId, {
+        attributes: ['comprasCotizacionId'],
+      });
+      comprasCotizacionId = linea?.comprasCotizacionId || null;
+    }
+
+    if (comprasCotizacionId) {
+      await assertOrdenCompraAptaParaIngresoAlmacen(comprasCotizacionId);
+    }
 
     // map cliente field materiaPrimaId to materiumId internal name
     const materiumId = materiaPrimaId || body.materiumId || null;
@@ -96,6 +111,10 @@ async function createStockIngresoController(req, res) {
       // 3. Retornar resultado del ingreso
       return ingresoResult;
     });
+
+    if (comprasCotizacionId) {
+      await tryCerrarOrdenCompraSiRecepcionCompleta(comprasCotizacionId);
+    }
 
     // Si llegamos aquí, todo fue exitoso (commit automático)
     return res.status(201).json({ ok: true, ...result });

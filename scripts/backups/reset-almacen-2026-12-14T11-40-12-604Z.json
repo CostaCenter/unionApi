@@ -1,0 +1,12 @@
+{
+  "generatedAt": "2026-12-14T11:40:12.606Z",
+  "antes": {
+    "stocksConCantidadPositiva": 1143,
+    "stocksSumaCantidad": 237616.06,
+    "inventarioFilasConCantidadPositiva": 0,
+    "inventarioFilasConComprometidaPositiva": 0,
+    "inventarioItemFisicoConDisponiblePositivo": 24131,
+    "cotizacionCompromisoConCantidades": 6859,
+    "necesidadProyectoConCantidades": 2015
+  }
+}

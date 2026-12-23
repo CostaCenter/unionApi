@@ -4,7 +4,7 @@ const { materia, producto, productPrice, productoCotizacion, cotizacion, service
 const { searchPrice, addPriceMt, updatePriceState,  } = require('./services/priceServices');
 const { searchKit, createKitServices, addItemToKit, deleteDeleteItemOnKit, changeState } = require('./services/kitServices');
 const { default: axios } = require('axios');
-const { nuevaCompra, addItemToCotizacion, addServicioLibreToCotizacion, attachProyectosToComprasItem, inferTipoComprasItem, updateItems, giveNecesidadToProject, getRequisicionDetallada, addProductoRequisicion, addMateriaRequisicion, getNecesidadProjecto } = require('./services/requsicionService');
+const { nuevaCompra, addItemToCotizacion, addServicioLibreToCotizacion, attachProyectosToComprasItem, inferTipoComprasItem, updateItems, giveNecesidadToProject, getRequisicionDetallada, addProductoRequisicion, addMateriaRequisicion, getNecesidadProjecto, tryCerrarOrdenCompraSiRecepcionCompleta } = require('./services/requsicionService');
 const dayjs = require('dayjs');
 const { render } = require('ejs');
 const { createCompromiso } = require('./services/inventarioServices');
@@ -1484,6 +1484,12 @@ const changeToComprasToComprado = async (req, res) => {
         { estado: 'aprobado' },
         { where: { comprasCotizacionId } }
       );
+
+      // Servicios libres no pasan por almacén: se marcan recibidos al aprobar
+      await comprasCotizacionItem.update(
+        { estado: 'Entregado', entregado: true },
+        { where: { comprasCotizacionId, tipo: 'servicio_libre' } }
+      );
   
       // 4️⃣ 🔥 Actualizar cantidades + estados de requisición
       await updateItems(comprasCotizacionId);
@@ -1934,9 +1940,10 @@ const getOrdenDeCompraAlmacen = async (req, res) => {
         if(!ordenId) return res.status(400).json({msg: 'El parámetro no es valido'});
         // Caso contrario avanzamoss
 
-        const searchOrden = await comprasCotizacion.findByPk(ordenId,{
+        const searchOrden = await comprasCotizacion.findOne({
             where: {
-                estadoPago: 'comprado'
+                id: ordenId,
+                estadoPago: { [Op.in]: ['comprado', 'entregado'] },
             },
             include:[{
                 model:proveedor
@@ -1956,7 +1963,15 @@ const getOrdenDeCompraAlmacen = async (req, res) => {
             } ]
         });
 
-        if(!searchOrden) return res.status(404).json({msg: 'No hemos encontrado esto'});
+        if(!searchOrden) {
+            const existe = await comprasCotizacion.findByPk(ordenId, { attributes: ['id', 'estadoPago'] });
+            if (existe && !existe.estadoPago) {
+                return res.status(400).json({
+                    msg: 'La orden existe pero aún no está aprobada para almacén (debe estar en estado comprado).',
+                });
+            }
+            return res.status(404).json({msg: 'No hemos encontrado esto'});
+        }
         // Caso contrario, avanzamos
         res.status(200).json(searchOrden);
         
@@ -2592,7 +2607,7 @@ const getAllCotizacionsComprasAlmacen = async (req, res) => {
         // Caso contrario, avanzamos...
         const searchAllCotizacions = await comprasCotizacion.findAll({
             where: {
-                estadoPago: 'comprado'
+                estadoPago: { [Op.in]: ['comprado', 'entregado'] },
             },
             include:[{
                 model: requisicion,
@@ -2633,31 +2648,27 @@ const changeItemCotizacionCompras = async (req, res) => {
         });
 
         if(!searchItem) return res.status(404).json({msg: 'No encontrado'})
+
+        const ordenId = searchItem.comprasCotizacionId;
+        const ordenHeader = searchItem.comprasCotizacion || (await comprasCotizacion.findByPk(ordenId));
+        if (!ordenHeader || ordenHeader.estadoPago === 'remove') {
+            return res.status(400).json({ msg: 'La orden de compra no está disponible.' });
+        }
+        if (ordenHeader.estadoPago === 'entregado') {
+            return res.status(200).json({ msg: 'Exito', ordenYaCerrada: true });
+        }
+        if (ordenHeader.estadoPago !== 'comprado') {
+            return res.status(400).json({
+                msg: 'La orden debe estar aprobada (comprado) antes de registrar recepción en almacén.',
+            });
+        }
+
         searchItem.estado = 'Entregado';
+        searchItem.entregado = true;
         await searchItem.save();
 
-        const searchOtherItems = await comprasCotizacionItem.findAll({
-            where: {
-                estado: 'aprobado',
-                comprasCotizacionId: searchItem.comprasCotizacionId
-            }
-        }) ;
-
-        if(searchOtherItems.length === 0){
-            console.log('No encuentra');
-            await comprasCotizacion.update({
-                estadoPago: 'entregado'
-            },{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
-                where: {
-                    id: searchItem.comprasCotizacionId
-                }
-            })
-            return res.status(200).json({msg: 'Exito'})
-
-        }else{
-            console.log('si encuentra', searchOtherItems)
-            return res.status(200).json({msg: 'Exito'})
-        }
+        await tryCerrarOrdenCompraSiRecepcionCompleta(ordenId);
+        return res.status(200).json({ msg: 'Exito' });
     }catch(err){
         console.log(err);
         res.status(500).json({msg: 'Ha ocurrido un error en la principal'})

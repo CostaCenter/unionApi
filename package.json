@@ -7,6 +7,12 @@
     "test": "node scripts/test-fase1-servicio-libre-oc.js",
     "test:fase1-servicio-oc": "node scripts/test-fase1-servicio-libre-oc.js",
     "migrate:servicio-oc": "node scripts/migrate-comprasCotizacionItem-servicio-libre.js",
+    "reset:almacen-cero": "node scripts/reset-almacen-cantidades-cero.js",
+    "reset:almacen-cero:apply": "node scripts/reset-almacen-cantidades-cero.js --apply",
+    "resync:necesidad": "node scripts/resync-necesidad-requisicion.js",
+    "resync:necesidad:apply": "node scripts/resync-necesidad-requisicion.js --apply",
+    "resync:necesidad:ultimos": "node scripts/resync-necesidad-ultimos-pedidos.js --limit 40",
+    "resync:necesidad:ultimos:apply": "node scripts/resync-necesidad-ultimos-pedidos.js --limit 40 --apply",
     "start": "nodemon index.js"
   },
   "author": "Kabo",

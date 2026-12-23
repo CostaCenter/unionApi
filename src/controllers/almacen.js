@@ -4,6 +4,10 @@ const { Op, QueryTypes  } = require('sequelize');
 const dayjs = require('dayjs');
 const { validateEmailService } = require('./services/userServices');
 const { registrarMovimiento, registrarMovimientoMPONE, registrarMovimientoPTONE, comprometerStock, createCompromiso, getBodegaData, registrarMovimientoAlmacen, sacarDelInventario, trasladarPorCantidadAtomic, seleccionarYTrasladarParaProyecto, getItemOverviewEnriquecido, getItemOverviewByBodega, listarItemsEnInventario, listarItemsEnInventarioOptimizado, updateCompromisoEntregado, getItemsConMenosStock, getItemsConMasMovimiento, consolidarKit, sacaMateriasConsolidadoTransactional } = require('./services/inventarioServices');
+const {
+  assertOrdenCompraAptaParaIngresoAlmacen,
+  tryCerrarOrdenCompraSiRecepcionCompleta,
+} = require('./services/requsicionService');
 const { default: axios } = require('axios');
 
 // Item con menos stock
@@ -1876,6 +1880,13 @@ const registrarMovimientos = async (req, res) => {
 
     // ENTRADA: delegar a tu flujo actual (creación de items desde numPiezas)
     if (tipo === 'ENTRADA') {
+      if (comprasCotizacionId) {
+        try {
+          await assertOrdenCompraAptaParaIngresoAlmacen(comprasCotizacionId);
+        } catch (validationErr) {
+          return res.status(400).json({ msg: validationErr.message });
+        }
+      }
       const resultado = await registrarMovimientoAlmacen(req.body);
       return res.status(201).json(resultado);
     }
